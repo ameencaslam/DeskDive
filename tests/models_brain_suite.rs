@@ -734,9 +734,11 @@ async fn ollama_streams_ndjson_and_round_trips_named_tool_results_without_cloud_
 #[tokio::test]
 async fn ollama_sends_think_only_when_a_profile_requests_thinking_or_an_effort() {
     for (thinking, effort, expected) in [
+        (Some(false), None, Some(json!(false))),
         (Some(false), Some("high"), Some(json!(false))),
         (Some(false), Some("minimal"), Some(json!(false))),
         (Some(true), Some("medium"), Some(json!("medium"))),
+        (Some(true), Some(" MeDiUm "), Some(json!("medium"))),
         (Some(true), Some(" high "), Some(json!("high"))),
         (Some(true), Some("none"), Some(json!(false))),
         (Some(true), None, Some(json!(true))),
@@ -800,9 +802,10 @@ async fn ollama_routed_v1_config_maps_thinking_levels_and_rejects_unknown_effort
             "reasoning_effort = \"high\"",
             Some(json!(false)),
         ),
+        ("thinking = false", "", Some(json!(false))),
         (
             "thinking = true",
-            "reasoning_effort = \" medium \"",
+            "reasoning_effort = \" MeDiUm \"",
             Some(json!("medium")),
         ),
         ("", "reasoning_effort = \"none\"", Some(json!(false))),
