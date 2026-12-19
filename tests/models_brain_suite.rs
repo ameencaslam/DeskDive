@@ -5296,14 +5296,14 @@ data: {"type":"message_stop"}
 
 #[tokio::test]
 async fn anthropic_thinking_recovers_from_malformed_tool_arguments_and_replays_signed_thinking() {
-    for thinking in [true, false] {
+    for thinking in [Some(true), Some(false), None] {
         let listener = bind().await;
         let mut p = profile(&listener, "anthropic");
-        p.thinking = thinking.then_some(true);
+        p.thinking = thinking;
         let model = brain::build(&p, Some("test")).unwrap();
         let server = tokio::spawn(async move {
             let first = Request::read(&listener).await;
-            if thinking {
+            if thinking == Some(true) {
                 assert!(
                     first
                         .head
@@ -5312,8 +5312,7 @@ async fn anthropic_thinking_recovers_from_malformed_tool_arguments_and_replays_s
             } else {
                 assert!(!first.head.contains("anthropic-beta"));
             }
-            let stream = if thinking {
-                r#"data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}
+            let stream = r#"data: {"type":"content_block_start","index":0,"content_block":{"type":"thinking","thinking":""}}
 
 data: {"type":"content_block_delta","index":0,"delta":{"type":"thinking_delta","thinking":"check"}}
 
@@ -5321,7 +5320,7 @@ data: {"type":"content_block_delta","index":0,"delta":{"type":"signature_delta",
 
 data: {"type":"content_block_stop","index":0}
 
-data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"bad","name":"text","input":{}}}
+data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"bad","name":"clear","input":{}}}
 
 data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"text\":"}}
 
@@ -5329,18 +5328,7 @@ data: {"type":"content_block_stop","index":1}
 
 data: {"type":"message_stop"}
 
-"#
-            } else {
-                r#"data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"bad","name":"text","input":{}}}
-
-data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"text\":"}}
-
-data: {"type":"content_block_stop","index":0}
-
-data: {"type":"message_stop"}
-
-"#
-            };
+"#;
             first.respond("text/event-stream", stream).await;
 
             let second = Request::read(&listener).await;
@@ -5348,22 +5336,15 @@ data: {"type":"message_stop"}
             let messages = body["messages"].as_array().unwrap();
             assert_eq!(messages.len(), 3);
             let assistant = messages[1]["content"].as_array().unwrap();
-            if thinking {
-                assert_eq!(
-                    assistant[0],
-                    json!({"type":"thinking","thinking":"check","signature":"sig"})
-                );
-                assert_eq!(
-                    assistant[1],
-                    json!({"type":"tool_use","id":"bad","name":"text","input":{}})
-                );
-                assert_eq!(assistant.len(), 2);
-            } else {
-                assert_eq!(
-                    assistant,
-                    &[json!({"type":"tool_use","id":"bad","name":"text","input":{}})]
-                );
-            }
+            assert_eq!(
+                assistant[0],
+                json!({"type":"thinking","thinking":"check","signature":"sig"})
+            );
+            assert_eq!(
+                assistant[1],
+                json!({"type":"tool_use","id":"bad","name":"clear","input":{}})
+            );
+            assert_eq!(assistant.len(), 2);
             let feedback = &messages[2]["content"][0];
             assert_eq!(feedback["type"], "tool_result");
             assert_eq!(feedback["tool_use_id"], "bad");
